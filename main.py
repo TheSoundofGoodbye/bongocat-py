@@ -62,6 +62,40 @@ LEFT_VKS = frozenset({
     32,                         # Space
 })
 
+# ─── Mania 모드: 103키 6존 매핑 (물리 열 기준) ───
+# Zone 0-2: 왼손 (left0=왼쪽끝, left1=중간, left2=중앙쪽)
+# Zone 3-5: 오른손 (right0=중앙쪽, right1=중간, right2=오른쪽끝)
+VK_ZONE = {}
+
+# Zone 0 (왼쪽 끝): Esc, `, 1, Tab, Q, Caps, A, LShift, Z, LCtrl, LWin, F1, F2
+for _vk in [27, 192, 49, 9, 81, 20, 65, 160, 90, 162, 91, 112, 113]:
+    VK_ZONE[_vk] = 0
+
+# Zone 1 (왼쪽 중간): 2, 3, W, E, S, D, X, C, LAlt, F3, F4
+for _vk in [50, 51, 87, 69, 83, 68, 88, 67, 164, 114, 115]:
+    VK_ZONE[_vk] = 1
+
+# Zone 2 (왼쪽 안쪽): 4, 5, R, T, F, G, V, B, Space, F5, F6
+for _vk in [52, 53, 82, 84, 70, 71, 86, 66, 32, 116, 117]:
+    VK_ZONE[_vk] = 2
+
+# Zone 3 (오른쪽 안쪽): 6, 7, Y, U, H, J, N, M, F7, F8
+for _vk in [54, 55, 89, 85, 72, 74, 78, 77, 118, 119]:
+    VK_ZONE[_vk] = 3
+
+# Zone 4 (오른쪽 중간): 8, 9, I, O, K, L, comma, period, F9, F10
+for _vk in [56, 57, 73, 79, 75, 76, 188, 190, 120, 121]:
+    VK_ZONE[_vk] = 4
+
+# Zone 5 (오른쪽 끝): 0,-,=,BS, P,[,],\, ;,',Enter, /,RShift, F11,F12,
+#                      RAlt,RWin,Menu,RCtrl, PrtSc,ScrLk,Pause,
+#                      Ins,Home,PgUp, Del,End,PgDn, 방향키, 한/영,한자
+for _vk in [48, 189, 187, 8, 80, 219, 221, 220, 186, 222, 13, 191,
+            161, 165, 92, 93, 163, 122, 123,
+            44, 145, 19, 45, 36, 33, 46, 35, 34,
+            37, 38, 39, 40, 21, 25]:
+    VK_ZONE[_vk] = 5
+
 # 일반 Shift/Ctrl/Alt (16,17,18)는 스킵 — 좌/우 구별 불가
 # VK 229 (IME Process), VK 255 (OEM_CLEAR 팬텀) 도 스킵
 _SKIP_VKS = frozenset({16, 17, 18, 229, 255})
@@ -358,6 +392,23 @@ def main():
     # 스프라이트 참조 배열 (인덱스로 접근)
     paw_sprites = [up, left_paw, right_paw]
 
+    # ─── Mania 모드 스프라이트 ───
+    mania_dir = os.path.join(base, "img", "mania")
+
+    def load_mania(name):
+        path = os.path.join(mania_dir, name)
+        if os.path.exists(path):
+            return pygame.image.load(path).convert_alpha()
+        print(f"[WARNING] Mania image not found: {path}")
+        return pygame.Surface((W, H), pygame.SRCALPHA)
+
+    mania_bg = load_sprite("keyboardbg.png")  # 커스텀 키보드 배경
+    mania_leftup = load_mania("leftup.png")
+    mania_rightup = load_mania("rightup.png")
+    mania_left = [load_mania(f"left{i}.png") for i in range(3)]
+    mania_right = [load_mania(f"right{i}.png") for i in range(3)]
+    mania_keys = [load_mania(f"4K/{i}.png") for i in range(4)]
+
     # ─── 상태 변수 ───
     paw_state = 0       # 0=idle, 1=left, 2=right
     prev_left = False   # 이전 프레임 좌측 키 상태
@@ -366,6 +417,7 @@ def main():
     total_keys = 0      # 총 키 입력 횟수
     current_key = ""    # 현재 눌린 키 이름
     show_ui = True      # UI 표시 토글 (F1)
+    mode = "mouse"      # "mouse" 또는 "keyboard" (F2로 토글)
 
     # ─── 키 히스토리 (스크롤 표시용) ───
     key_history = []            # [(key_name, timestamp), ...]
@@ -394,6 +446,8 @@ def main():
                     running = False
                 elif ev.key == pygame.K_F1:
                     show_ui = not show_ui
+                elif ev.key == pygame.K_F2:
+                    mode = "keyboard" if mode == "mouse" else "mouse"
 
         # ━━━ 글로벌 키보드 입력 감지 (물리 위치 기반 좌/우 분리) ━━━
         left, right, current_vks = scan_keys_with_side()
@@ -439,17 +493,51 @@ def main():
         CHROMA_GREEN = (0, 255, 0)
         screen.fill(CHROMA_GREEN)
 
-        # 1. 배경 (고양이 몸통)
-        screen.blit(bg, (0, 0))
+        if mode == "mouse":
+            # ─── 마우스 모드 ───
+            screen.blit(bg, (0, 0))
+            screen.blit(mouse_img, (int(dev_pos[0]), int(dev_pos[1])))
+            draw_arm(screen, arm_pts)
+            screen.blit(paw_sprites[paw_state], (0, 0))
+        else:
+            # ─── Mania (키보드 양손) 모드 ───
+            screen.blit(mania_bg, (0, 0))
 
-        # 2. 마우스 디바이스 (팔 뒤에)
-        screen.blit(mouse_img, (int(dev_pos[0]), int(dev_pos[1])))
+            # 눌린 키의 존 분석
+            left_zones = []
+            right_zones = []
+            for vk in current_vks:
+                z = VK_ZONE.get(vk, -1)
+                if z < 0:
+                    continue
+                if z <= 2:
+                    left_zones.append(z)
+                else:
+                    right_zones.append(z - 3)
 
-        # 3. 팔 (베지에 곡선 + quad strip 채우기 + 테이퍼 외곽)
-        draw_arm(screen, arm_pts)
+            # 왼손: 눌린 존의 평균 → 포즈 결정
+            if not left_zones:
+                screen.blit(mania_leftup, (0, 0))
+            else:
+                avg = sum(left_zones) / len(left_zones)
+                if avg < 0.8:
+                    screen.blit(mania_left[0], (0, 0))
+                elif avg < 1.5:
+                    screen.blit(mania_left[1], (0, 0))
+                else:
+                    screen.blit(mania_left[2], (0, 0))
 
-        # 4. 발 상태 오버레이 (idle / left / right)
-        screen.blit(paw_sprites[paw_state], (0, 0))
+            # 오른손: 눌린 존의 평균 → 포즈 결정
+            if not right_zones:
+                screen.blit(mania_rightup, (0, 0))
+            else:
+                avg = sum(right_zones) / len(right_zones)
+                if avg < 0.8:
+                    screen.blit(mania_right[0], (0, 0))
+                elif avg < 1.5:
+                    screen.blit(mania_right[1], (0, 0))
+                else:
+                    screen.blit(mania_right[2], (0, 0))
 
         # 5. UI 오버레이 (키 정보)
         if show_ui:
@@ -478,7 +566,8 @@ def main():
                 screen.blit(txt_surf, (10, y))
 
             # 도움말
-            ht = font_hint.render("F1: UI toggle  |  ESC: quit", True, (210, 210, 210))
+            mode_label = "Mouse" if mode == "mouse" else "Keyboard"
+            ht = font_hint.render(f"F1:UI  F2:Mode({mode_label})  ESC:Quit", True, (210, 210, 210))
             screen.blit(ht, (W - ht.get_width() - 8, H - 16))
 
         pygame.display.flip()
